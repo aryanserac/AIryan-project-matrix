@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Project Matrix · Serac AI Lab</title>
+<link rel="icon" href="serac.svg">
+<link rel="stylesheet" href="style.css">
+<script defer src="analytics.js"></script>
+<script defer src="app.js"></script>
+</head>
+<body>
+<header><div class="wrap row title"><div class="row">
+<img src="serac.svg" alt="Serac" width="118">
+<span class="division">Serac AI Lab</span>
+</div><h1>Project Matrix</h1><button class="primary" id="create"><i data-icon="plus"></i>New project</button></div></header>
+<div class="workspace">
+<aside><nav id="views" aria-label="Workspace">
+<button data-view="board"><i data-icon="board"></i>Board</button>
+<button data-view="analytics"><i data-icon="bars"></i>Analytics</button>
+</nav></aside>
+<main>
+<div class="toolbar row">
+<label class="search"><i data-icon="search"></i><input id="query" type="search" placeholder="Search projects" aria-label="Search projects"><kbd>/</kbd></label>
+<select id="department-filter" aria-label="Filter by department"></select>
+<button id="filter"><i data-icon="filter"></i>Filter</button>
+<button id="list-toggle" aria-label="List view" aria-pressed="false" title="Toggle list view"><i data-icon="list"></i></button>
+</div>
+<section id="projects" aria-label="Projects"></section>
+<section id="analytics" aria-label="Delivery analytics" hidden></section>
+</main>
+</div>
+<div id="menu" hidden></div>
+<dialog id="panel" aria-labelledby="heading"></dialog>
+<div id="toast" role="status"></div>
+</body></html>

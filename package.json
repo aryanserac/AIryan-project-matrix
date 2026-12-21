@@ -1,0 +1,13 @@
+{
+  "name": "serac-roadmap",
+  "productName": "Serac Roadmap",
+  "version": "1.0.0",
+  "private": true,
+  "main": "desktop.cjs",
+  "scripts": {
+    "start": "electron ."
+  },
+  "devDependencies": {
+    "electron": "45.8.2"
+  }
+}
