@@ -84,10 +84,11 @@ function deliveryStats(items,year){
 function renderAnalytics(){
  const root=$('#analytics')
  departmentFilter.classList.toggle('active',!!departmentFilter.value)
- const scope=projects.filter(p=>!p.sample && (!departmentFilter.value || departmentOf(p)===departmentFilter.value))
+ const roadmap=projects.filter(p=>p.lane!==FUTURE && !p.sample)
+ const scope=roadmap.filter(p=>!departmentFilter.value || departmentOf(p)===departmentFilter.value)
  const current=localDay().slice(0,4)
  const years=new Set([current,String(Number(current)-1),reportYear])
- for(const p of projects)if(!p.sample && validDelivery(p.delivered))years.add(p.delivered.slice(0,4))
+ for(const p of roadmap)if(validDelivery(p.delivered))years.add(p.delivered.slice(0,4))
  const {completed,delivered,months,median,timed}=deliveryStats(scope,reportYear)
  const active=scope.filter(p=>p.lane===0)
  const undated=completed.filter(p=>!validDelivery(p.delivered))
@@ -103,9 +104,9 @@ function renderAnalytics(){
  function entry(p){
  return `<button class="delivery" data-project="${p.id}">${projectLogo(p)}<strong>${esc(p.name)}</strong>${badge(p)}<span>${deliveryLabel(p.delivered)}</span></button>`
  }
+ $('#year').innerHTML=[...years].sort().reverse().map(y=>`<option>${y}</option>`).join('')
+ $('#year').value=reportYear
  root.innerHTML=`
- <div class="report-title"><h2>Delivery overview</h2>
- <select id="year" aria-label="Delivery year">${[...years].sort().reverse().map(y=>`<option ${y===reportYear?'selected':''}>${y}</option>`).join('')}</select></div>
  <div class="metrics">
  ${metric('Delivered in '+reportYear,delivered.length,'Projects with a delivery date')}
  ${metric('Median delivery time',median===null?'—':median+' d',timed?'Based on '+timed+' dated project'+(timed===1?'':'s'):'Needs start and delivery dates')}
@@ -139,7 +140,10 @@ function renderAnalytics(){
  if(p.delivered)detail(p)
  else assignMonth(p)
  }else if(button.id==='clear-examples'){
- confirmAction('Remove sample projects?','This removes the example projects, including changes to their completion status.',()=>{projects=projects.filter(p=>!p.sample)})
+ confirmAction('Remove sample projects?','This removes the example projects, including changes to their completion status.',()=>{
+ projects=projects.filter(p=>!p.sample)
+ save()
+ })
  }
  }
 }

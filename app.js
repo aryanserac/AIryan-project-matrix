@@ -2,6 +2,18 @@ const $ = selector => document.querySelector(selector)
 const paths = {
  plus:'M5 12h14M12 5v14', close:'M6 6l12 12M18 6L6 18',
  board:'M3 5h4v14H3zM10 5h4v10h-4zM17 5h4v12h-4z',
+ notebook:'M6 3h12q2 0 2 2v14q0 2-2 2H6q-1 0-1-1V4q0-1 1-1zM3 7h4m-4 5h4m-4 5h4M11 8h5m-5 4h3',
+ pin:'M14 3l7 7-3 1-4 4-1 5-9-9 5-1 4-4zM9 15l-6 6',
+ trash:'M3 6h18M9 6V3h6v3M6 6l1 15h10l1-15m-8 4v7m4-7v7',
+ bold:'M6 4h7a4 4 0 0 1 0 8H6zm0 8h8a4 4 0 1 1 0 8H6z',
+ italic:'M10 4h9M5 20h9m-5 0 6-16',
+ underline:'M6 3v8a6 6 0 0 0 12 0V3M4 21h16',
+ strike:'M17 6C16 2 6 2 6 7c0 2 1 3 4 4m4 2c3 1 4 2 4 4 0 5-11 5-12 1M3 12h18',
+ ordered:'M10 6h11M10 12h11M10 18h11M3 5l2-1v5m-2 6a2 2 0 1 1 3 2l-3 3h4',
+ checklist:'M20 12v7q0 2-2 2H5q-2 0-2-2V6q0-2 2-2h10M8 11l4 4 9-10',
+ quote:'M4 6h6v7l-4 5H4l3-6H4zm10 0h6v7l-4 5h-2l3-6h-3z',
+ idea:'M9 17c0-3-4-4-4-8a7 7 0 0 1 14 0c0 4-4 5-4 8zM10 21h4',
+ arrow:'M4 12h16m-6-6 6 6-6 6',
  list:'M8 6h13M8 12h13M8 18h13M3 6h.5M3 12h.5M3 18h.5',
  search:'M17 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0m-2 5 6 6',
  filter:'M3 7h4m4 0h10M3 17h10m4 0h4M11 7a2 2 0 1 1-4 0 2 2 0 1 1 4 0M17 17a2 2 0 1 1-4 0 2 2 0 1 1 4 0',
@@ -26,15 +38,12 @@ document.querySelectorAll('[data-icon]').forEach(el=>el.outerHTML=icon(el.datase
 const lanes = [['In progress','now','#3478ed'],['Near future','next','#e79524'],['Long-term vision','vision','#895de1'],['Completed','done','#169668']]
 // Stored projects and backups use the original lane indices.
 const laneOrder = [3, 0, 1, 2]
-const art = [
- ['scan','#2563db','#e7efff'],['chat','#774bd5','#efe9ff'],['wave','#008e82','#dff6f1'],
- ['doc','#cd7215','#fff0d9'],['bars','#1474b4','#e1f3ff'],['cube','#7753d1','#efeaff'],
- ['bot','#c35178','#fce7ef'],['gear','#14835d','#dcf6ea']
-]
+// Preserve the preset order used in local saves and exported backups.
+const art = ['scan','chat','wave','doc','bars','cube','bot','gear']
 const esc = value => value.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;')
 const id = () => crypto.randomUUID()
 function sample(lane, image, department, name, description, count, steps) {
- return {id:id(),sample:true,lane,image,department,name,description,steps:steps.split('|').map((name,i)=>({name,done:i<count}))}
+ return {id:id(),sample:true,lane,image,manualIcon:false,department,name,description,steps:steps.split('|').map((name,i)=>({name,done:i<count}))}
 }
 function examples(){
  return [
@@ -48,13 +57,15 @@ function examples(){
  ]
 }
 const departments = new Map([
+ ['AI', ['#cceff2','#085b65','ai']],
+ ['Quick Win', ['#ffe3c8','#8d4008','quick-win']],
+ ['Accounting/Finance', ['#dbe7ff','#194eb1','finance']],
+ ['Engineering', ['#eee3ff','#6c32ae','engineering']],
+ ['Project Management', ['#d9f6df','#186432','project-management']],
+ ['IT', ['#c7f5e3','#006047','it']],
  ['Supply Chain', ['#fff1a9','#755100']],
- ['Accounting/Finance', ['#dbe7ff','#194eb1']],
- ['Engineering', ['#eee3ff','#6c32ae']],
- ['Project Management', ['#d9f6df','#186432']],
- ['IT', ['#c7f5e3','#006047']],
  ['Human Resources', ['#daf3ff','#075b84']],
- ['Other', ['#ebedf1','#485466']]
+ ['Other', ['#ebedf1','#485466','other']]
 ])
 function departmentOf(p){
  return departments.has(p.department)?p.department:'Other'
@@ -68,10 +79,16 @@ const departmentOptions=Array.from(departments.keys(),name=>`<option>${name}</op
 const departmentFilter=$('#department-filter')
 departmentFilter.innerHTML='<option value="">All departments</option>'+departmentOptions
 departmentFilter.onchange=render
+const futureDepartment=$('#future-department'), futureQuery=$('#future-query')
+futureDepartment.innerHTML=departmentFilter.innerHTML
+futureDepartment.onchange=futureQuery.oninput=renderFuture
+// Future entries share the roadmap's saves and backups, outside the numbered board lanes.
+const FUTURE='future'
 const key='serac.roadmap.v1'
 let projects, view='board', listMode=false, filter=0, timer
 const filters=['All projects','Not started','Partially complete','All milestones done','Maintaining']
 const panel=$('#panel'), menu=$('#menu'), query=$('#query')
+const notebook=createNotebook()
 function notify(message){
  clearTimeout(timer)
  $('#toast').textContent=message
@@ -96,12 +113,17 @@ function progress(p){
  return `<div class="meta">${icon('done')}${total?done+' of '+total:'No'} milestone${total===1?'':'s'}<strong>${percent}%</strong></div>
  <div class="track"><div style="width:${percent}%"></div></div>`
 }
-function tile(n,button=false){
- const [name,ink,light]=art[n], tag=button?'button':'span'
- return `<${tag} class="tile" style="--light:${light};--ink:${ink}" ${button?`type="button" data-art="${n}" aria-label="${name}"`:''}>${icon(name)}</${tag}>`
+// Older projects used preset 0 as the default and did not track the selection.
+function usesManualIcon(p){
+ return p.manualIcon ?? (!p.sample && p.image>0)
 }
-function projectLogo({logo,image}){
- return logo ? `<img draggable="false" class="tile custom-logo" src="${esc(logo)}" alt="">` : tile(image)
+function projectLogo(p){
+ if(p.logo)return `<img draggable="false" class="tile custom-logo" src="${esc(p.logo)}" alt="">`
+ const [,ink,symbol]=departments.get(departmentOf(p))
+ if(symbol && !usesManualIcon(p)){
+ return `<span aria-hidden="true" class="tile department-logo" data-symbol="${symbol}" style="color:${ink};--symbol:url('icons/${symbol}.svg')"></span>`
+ }
+ return `<span class="tile preset-logo" style="color:${ink}">${icon(art[p.image])}</span>`
 }
 
 // Keep a small transparent copy in the project so backups are self-contained.
@@ -121,6 +143,72 @@ async function thumbnail(file){
  throw Error('Could not read this logo. Try a PNG, JPG, SVG or WebP file.')
  }finally{URL.revokeObjectURL(img.src)}
 }
+function logoFields(){
+ return `<fieldset class="branding"><legend>Project logo</legend>
+ <div class="logo-row">
+ <span id="preview"></span>
+ <input type="file" id="logo-file" hidden accept="image/png,image/jpeg,image/svg+xml,image/webp">
+ <button type="button" id="upload" title="PNG, JPG, SVG or WebP up to 10 MB"></button>
+ <button type="button" id="remove-logo">Use default</button>
+ </div>
+ <small id="logo-note" role="status"></small>
+ <div class="icons">${art.map((name,i)=>`<button type="button" class="tile" data-art="${i}" aria-label="${name}">${icon(name)}</button>`).join('')}</div></fieldset>`
+}
+function setupLogoEditor(p){
+ // Keep edits local until the form is saved, including asynchronous uploads.
+ const draft={image:p?.image??0,logo:p?.logo??null,manualIcon:p?usesManualIcon(p):false}
+ const fieldset=$('.branding'), submit=fieldset.form.querySelector('.primary')
+ const fileInput=$('#logo-file'), upload=$('#upload'), reset=$('#remove-logo')
+ const department=$('#department'), note=$('#logo-note')
+ function preview(){
+ const {image,logo,manualIcon}=draft
+ const [fill,ink,symbol]=departments.get(department.value)
+ fieldset.style.setProperty('--department-fill',fill)
+ fieldset.style.setProperty('--department-ink',ink)
+ $('#preview').innerHTML=projectLogo({...draft,department:department.value})
+ upload.textContent=logo?'Replace logo':'Upload logo'
+ reset.hidden=!logo && !manualIcon
+ if(!fieldset.disabled){
+ note.classList.remove('danger')
+ note.textContent=logo?'Uploaded logo':manualIcon?'Selected icon':
+ symbol?'Automatic · '+department.value:'Automatic · Default icon'
+ }
+ fieldset.querySelectorAll('[data-art]').forEach(b=>b.setAttribute('aria-pressed',manualIcon && !logo && +b.dataset.art===image))
+ }
+ department.onchange=preview
+ reset.onclick=()=>{
+ Object.assign(draft,{image:0,logo:null,manualIcon:false})
+ preview()
+ }
+ $('.icons').onclick=e=>{
+ const button=e.target.closest('[data-art]')
+ if(!button)return
+ Object.assign(draft,{image:+button.dataset.art,logo:null,manualIcon:true})
+ preview()
+ }
+ upload.onclick=()=>fileInput.click()
+ fileInput.onchange=async()=>{
+ const file=fileInput.files[0]
+ if(!file)return
+ fileInput.value=''
+ submit.disabled=fieldset.disabled=true
+ note.textContent='Preparing logo…'
+ try{
+ const logo=await thumbnail(file)
+ if(!fieldset.isConnected)return
+ Object.assign(draft,{image:0,logo,manualIcon:false})
+ fieldset.disabled=false
+ preview()
+ }catch(error){
+ note.textContent=error.message
+ note.classList.add('danger')
+ }finally{
+ submit.disabled=fieldset.disabled=false
+ }
+ }
+ preview()
+ return draft
+}
 function maintenanceToggle(p){
  return `<label class="maintenance"><input type="checkbox" aria-label="Maintaining ${esc(p.name)}" ${p.maintaining===true?'checked':''}>Maintaining</label>`
 }
@@ -138,16 +226,28 @@ function card(p){
 }
 function render(){
  document.querySelectorAll('[data-view]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.view===view))
+ const future=view===FUTURE, writing=view==='mind-map'
+ const label=future||writing?view:undefined
+ document.querySelectorAll('#create span').forEach(s=>s.setAttribute('aria-hidden',s.dataset.for!==label))
+ $('.toolbar').hidden=future||writing
+ $('#mind-map').hidden=!writing
+ $('#future').hidden=!future
+ $('#projects').hidden=view!=='board'
+ $('#analytics').hidden=view!=='analytics'
+ if(writing)return notebook.open()
+ if(future){
+ renderFuture()
+ return
+ }
  $('#filter').classList.toggle('active',!!filter)
  $('#filter').innerHTML=icon('filter')+(filter?filters[filter]:'Filter')
  const root=$('#projects')
  const reporting=view==='analytics'
- root.hidden=reporting
- $('#analytics').hidden=!reporting
+ $('#report-heading').hidden=$('#year').hidden=!reporting
  $('#list-toggle').hidden=reporting
  $('#list-toggle').setAttribute('aria-pressed',listMode)
  $('#list-toggle').title=listMode?'Show cards':'Show list'
- $('.search').hidden=$('#filter').hidden=reporting
+ $('.toolbar .search').hidden=$('#filter').hidden=reporting
  $('.toolbar').classList.toggle('reporting',reporting)
  if(reporting){
  renderAnalytics()
@@ -184,19 +284,54 @@ document.addEventListener('keydown',e=>{
  const action={s:backup,o:restore}[e.key.toLowerCase()]
  if(action){e.preventDefault();action();return}
  }
- if(e.key==='Escape'){menu.hidden=true;query.value='';render()}
- if(view!=='analytics' && e.key==='/' && document.activeElement!==query){e.preventDefault();query.focus()}
+ if(view==='mind-map')return notebook.handleKey(e)
+ const search=view===FUTURE?futureQuery:query
+ if(e.key==='Escape'){menu.hidden=true;search.value='';render()}
+ if(view!=='analytics' && e.key==='/' && document.activeElement!==search){e.preventDefault();search.focus()}
 })
-window.onscroll=window.onresize=()=>menu.hidden=true
+$('main').onscroll=window.onresize=()=>menu.hidden=true
 query.oninput=render
 $('#filter').onclick=e=>popup(e.currentTarget,filters.map((name,i)=>[name,()=>{filter=i;render()},i===filter]))
 $('#list-toggle').onclick=()=>{
  listMode=!listMode
+ changePage()
+}
+const reducedMotion=matchMedia('(prefers-reduced-motion: reduce)')
+let pageTransition
+reducedMotion.onchange=()=>pageTransition?.skipTransition()
+// Crossfade the fixed-size content area only. Keep typing and filtering synchronous.
+function changePage(resetScroll=false){
+ function update(){
  render()
+ if(resetScroll)$('main').scrollTop=0
+ }
+ pageTransition?.skipTransition()
+ if(reducedMotion.matches || !document.startViewTransition){
+ pageTransition=null
+ update()
+ return
+ }
+ const transition=document.startViewTransition(()=>{
+ if(pageTransition===transition)update()
+ })
+ pageTransition=transition
+ // A second click can skip the snapshot before the first fade starts.
+ transition.ready.catch(error=>{
+ if(error.name!=='AbortError')throw error
+ })
+ transition.finished.then(()=>{
+ if(pageTransition===transition)pageTransition=null
+ })
+}
+function switchView(next){
+ if(next===view)return
+ if(view==='mind-map')notebook.flush()
+ view=next
+ changePage(true)
 }
 $('#views').onclick=e=>{
  const b=e.target.closest('button')
- if(b){view=b.dataset.view;render();window.scrollTo(0,0)}
+ if(b)switchView(b.dataset.view)
 }
 // The project array is also the priority order persisted in saves and backups.
 function laneCards(lane){
@@ -223,13 +358,13 @@ function placeProject(p,lane,index){
  projects.splice(at,0,p)
  }
  save()
- const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches
+ const reduce=reducedMotion.matches
  for(const el of document.querySelectorAll('.card')){
  const old=oldPositions.get(el.dataset.id)
  if(!old)continue
  const rect=el.getBoundingClientRect()
  if(!reduce && (old.top!==rect.top || old.left!==rect.left)){
- el.animate([{translate:`${old.left-rect.left}px ${old.top-rect.top}px`},{translate:'0 0'}],{duration:210,easing:'ease-out'})
+ el.animate([{translate:`${old.left-rect.left}px ${old.top-rect.top}px`},{translate:'0 0'}],{duration:170,easing:'ease-out'})
  }
  if(el.dataset.id===p.id){
  el.querySelector('h3 button').focus({preventScroll:true})
@@ -281,7 +416,7 @@ $('#projects').onclick=e=>{
  placeProject(p,target,laneCards(target).length)
  }])
  }
- actions.push(['Delete project',()=>confirmAction('Delete project?',p.name+' and all its milestones will be removed.',()=>{projects=projects.filter(x=>x!==p)})])
+ actions.push(['Delete project',()=>confirmAction('Delete project?',p.name+' and all its milestones will be removed.',()=>{projects=projects.filter(x=>x!==p);save()})])
  popup(options,actions)
 }
 let dragging
@@ -340,12 +475,86 @@ function show(title,body){
 function confirmAction(title,message,action,label='Delete'){
  show(title,`<p>${esc(message)}</p><div class="bottom"><button id="cancel">Cancel</button><button class="danger" id="confirm">${label}</button></div>`)
  $('#cancel').onclick=()=>panel.close()
- $('#confirm').onclick=()=>{action();save();panel.close()}
+ $('#confirm').onclick=()=>{action();panel.close()}
 }
-$('#create').onclick=()=>edit()
+const addedDate=new Intl.DateTimeFormat('en-US',{month:'short',day:'numeric',year:'numeric'})
+function renderFuture(){
+ const all=projects.filter(p=>p.lane===FUTURE)
+ const term=futureQuery.value.trim().toLowerCase(), department=futureDepartment.value
+ const matches=all.filter(p=>(!department||departmentOf(p)===department) &&
+ [p.name,p.description,departmentOf(p)].some(text=>text.toLowerCase().includes(term)))
+ futureDepartment.classList.toggle('active',!!department)
+ $('#future-count').textContent=matches.length===all.length?all.length:matches.length+' of '+all.length
+ $('.future-columns').hidden=!matches.length
+ $('#future-list').innerHTML=matches.map(p=>`<li data-id="${p.id}">
+ <button class="idea-name" title="Edit future project">${projectLogo(p)}<strong>${esc(p.name)}</strong>${p.description?`<span class="idea-description">${esc(p.description)}</span>`:''}</button>
+ ${badge(p)}<time datetime="${p.added}">${addedDate.format(new Date(p.added+'T00:00:00'))}</time>
+ <button class="promote" aria-label="Move to board: ${esc(p.name)}">Move to board ${icon('arrow')}</button>
+ <button class="bare options" aria-label="Options for ${esc(p.name)}">${icon('more')}</button>
+ </li>`).join('')
+ const empty=$('#future-empty')
+ empty.hidden=!!matches.length
+ if(matches.length)return
+ empty.innerHTML=all.length?
+ `${icon('search')}<h3>No matching projects</h3><button>Clear filters</button>`:
+ `${icon('idea')}<h3>No future projects yet</h3><p>Save ideas here until you’re ready to move them to the board.</p>
+ <button>${icon('plus')}Add a future project</button>`
+ empty.querySelector('button').onclick=()=>{
+ if(!all.length)return editFuture()
+ futureQuery.value=futureDepartment.value=''
+ renderFuture()
+ }
+}
+$('#future-list').onclick=e=>{
+ const row=e.target.closest('li')
+ if(!row)return
+ const p=projects.find(item=>item.id===row.dataset.id)
+ const options=e.target.closest('.options')
+ if(options){
+ popup(options,[
+ ['Edit future project',()=>editFuture(p)],
+ ['Delete future project',()=>confirmAction('Delete future project?',`Remove “${p.name}” from Future Projects?`,()=>{
+ projects=projects.filter(item=>item!==p)
+ save()
+ })]
+ ])
+ }else if(e.target.closest('.promote'))edit(p,1)
+ else editFuture(p)
+}
+function editFuture(p=null){
+ show(p?'Edit future project':'New future project',`<form id="future-editor">
+ <label>Project name<input required maxlength="120" id="name" placeholder="What would you like to explore?" value="${esc(p?.name??'')}"></label>
+ <label>Description<textarea id="description" rows="4" placeholder="Add context or a first step (optional)">${esc(p?.description??'')}</textarea></label>
+ <label>Department<select id="department">${departmentOptions}</select></label>
+ ${logoFields()}
+ <div class="bottom"><button type="button" id="cancel">Cancel</button><button class="primary">${p?'Save changes':'Add to list'}</button></div></form>`)
+ $('#department').value=p?departmentOf(p):(futureDepartment.value||'Other')
+ const branding=setupLogoEditor(p)
+ $('#cancel').onclick=()=>panel.close()
+ $('#name').focus()
+ $('#future-editor').onsubmit=e=>{
+ e.preventDefault()
+ const name=$('#name').value.trim()
+ if(!name){$('#name').focus();return}
+ if(!p){
+ p={id:id(),lane:FUTURE,added:localDay(),steps:[]}
+ projects.unshift(p)
+ }
+ Object.assign(p,branding,{name,description:$('#description').value.trim(),department:$('#department').value})
+ if(futureDepartment.value!==p.department)futureDepartment.value=''
+ futureQuery.value=''
+ save()
+ panel.close()
+ }
+}
+$('#create').onclick=()=>{
+ if(view==='mind-map')return notebook.newPage()
+ if(view===FUTURE)return editFuture()
+ edit()
+}
 function edit(p=null,lane=p?.lane??0,back=false){
- let image=p?.image??0, logo=p?.logo??null
- show(p?'Edit project':'New project',`<form id="editor">
+ const promoting=p?.lane===FUTURE
+ show(promoting?'Move to board':p?'Edit project':'New project',`<form id="editor">
  <label>Project name<input id="name" required maxlength="120" placeholder="What are you working on?" value="${esc(p?.name??'')}"></label>
  <label>Description<textarea id="description" rows="2" placeholder="Add a short overview">${esc(p?.description??'')}</textarea></label>
  <div class="classification"><label>Roadmap stage<select id="stage">${laneOrder.map(i=>`<option value="${i}" ${lane===i?'selected':''}>${lanes[i][0]}</option>`).join('')}</select></label>
@@ -354,53 +563,12 @@ function edit(p=null,lane=p?.lane??0,back=false){
  <label>Start date<input type="date" id="started" max="${localDay()}"></label>
  <div id="delivered-label"><label><span id="delivery-caption">Completion month</span><input type="month" id="delivered"></label>
  <label class="precision"><input type="checkbox" id="exact-date">Use exact date</label></div></div>
- <fieldset class="branding"><legend>Project logo</legend>
- <div class="logo-row">
- <span id="preview"></span>
- <input type="file" id="logo-file" hidden accept="image/png,image/jpeg,image/svg+xml,image/webp">
- <button type="button" id="upload"></button>
- <button type="button" id="remove-logo">Remove</button>
- </div>
- <small id="logo-note" role="status"></small>
- <div class="icons">${art.map((_,i)=>tile(i,true)).join('')}</div></fieldset>
- ${p?'':'<label>Milestones<textarea id="initial" rows="3" placeholder="Enter one milestone per line, or add them later"></textarea></label>'}
- <div class="bottom"><button type="button" id="cancel">Cancel</button><button class="primary">${p?'Save changes':'Create project'}</button></div></form>`)
+ ${logoFields()}
+ ${p&&!promoting?'':'<label>Milestones<textarea id="initial" rows="3" placeholder="Enter one milestone per line, or add them later"></textarea></label>'}
+ <div class="bottom"><button type="button" id="cancel">Cancel</button><button class="primary">${promoting?'Move to board':p?'Save changes':'Create project'}</button></div></form>`)
  $('#department').value=p?departmentOf(p):(departmentFilter.value||'Other')
  configureDates(p)
- const editor=$('#editor'), fileInput=$('#logo-file'), upload=$('#upload')
- const note=$('#logo-note'), submit=editor.querySelector('.primary')
- function choose(n,custom=null){
- image=n
- logo=custom
- $('#preview').innerHTML=projectLogo({image,logo})
- upload.textContent=logo?'Replace logo':'Upload logo'
- $('#remove-logo').hidden=!logo
- note.textContent='PNG, JPG, SVG or WebP · Up to 10 MB'
- note.classList.remove('danger')
- document.querySelectorAll('[data-art]').forEach(b=>b.setAttribute('aria-pressed',!logo && +b.dataset.art===image))
- }
- choose(image,logo)
- $('#remove-logo').onclick=()=>choose(image)
- upload.onclick=()=>fileInput.click()
- fileInput.onchange=async()=>{
- const file=fileInput.files[0]
- if(!file)return
- fileInput.value=''
- submit.disabled=upload.disabled=true
- editor.querySelector('.branding').disabled=true
- note.textContent='Preparing logo…'
- try{
- const result=await thumbnail(file)
- if(editor.isConnected)choose(image,result)
- }catch(error){
- note.textContent=error.message
- note.classList.add('danger')
- }finally{
- submit.disabled=upload.disabled=false
- editor.querySelector('.branding').disabled=false
- }
- }
- $('.icons').onclick=e=>{const b=e.target.closest('button');if(b)choose(+b.dataset.art)}
+ const branding=setupLogoEditor(p)
  $('#cancel').onclick=()=>back?detail(p):panel.close()
  $('#name').focus()
  $('#editor').onsubmit=e=>{
@@ -408,46 +576,34 @@ function edit(p=null,lane=p?.lane??0,back=false){
  const name=$('#name').value.trim()
  if(!name){$('#name').focus();return}
  if(!p){
- p={id:id(),steps:$('#initial').value.split('\n').map(t=>t.trim()).filter(Boolean).map(name=>({name,done:false}))}
+ p={id:id()}
  projects.unshift(p)
  }
- Object.assign(p,{name,image,logo,department:$('#department').value,description:$('#description').value.trim(),lane:Number($('#stage').value),started:$('#started').value,
+ if($('#initial'))p.steps=$('#initial').value.split('\n').map(t=>t.trim()).filter(Boolean).map(name=>({name,done:false}))
+ Object.assign(p,branding,{name,department:$('#department').value,description:$('#description').value.trim(),lane:Number($('#stage').value),started:$('#started').value,
  delivered:$('#stage').value==='3'?$('#delivered').value:'',sample:false})
  if(departmentFilter.value!==p.department)departmentFilter.value=''
- filter=0;query.value='';save()
+ filter=0;query.value=''
+ if(promoting){
+ persist()
+ panel.close()
+ switchView('board')
+ notify('Moved to '+lanes[p.lane][0])
+ return
+ }
+ save()
  if(back)detail(p)
  else panel.close()
  }
 }
-function celebrate(){
- const burst=document.createElement('div')
- burst.className='celebration'
- burst.style.top=panel.scrollTop+'px'
- burst.style.height=panel.clientHeight+'px'
- burst.innerHTML=`<span role="status">${icon('done')} Project complete!</span>`
- panel.append(burst)
- if(!matchMedia('(prefers-reduced-motion: reduce)').matches){
- const colors=['#15996c','#386ced','#945ae3','#f7b732','#ef7591']
- for(let i=0;i<32;i++){
- const piece=document.createElement('i')
- piece.style.background=colors[i%colors.length]
- burst.append(piece)
- const x=(Math.random()-.5)*panel.clientWidth*.94
- const height=35+Math.random()*85
- const frames=Array.from({length:21},(_,j)=>{
- const t=j/20
- const y=height*(4*t*t-4*t)+175*t*t
- return {transform:`translate(${x*t}px,${y}px) rotate(${i*26+t*520}deg)`,opacity:Math.min(1,(1-t)*4)}
- })
- piece.animate(frames,{duration:950+Math.random()*380,delay:Math.random()*100,fill:'both'})
- }
- }
- setTimeout(()=>burst.remove(),1800)
+function stageLabel(p){
+ return (p.lane===3?icon('done'):'')+lanes[p.lane][0]
 }
 function detail(p){
- show(p.name,`${badge(p)}<p>${esc(p.description)}</p><div class="row"><strong id="current-stage" aria-live="polite">${lanes[p.lane][0]}</strong><button id="edit">Edit project</button></div>
- <div id="upkeep" ${p.lane===3?'':'hidden'}>${maintenanceToggle(p)}</div>
- <div id="meter" style="--tone:${lanes[p.lane][2]}">${progress(p)}</div>
+ const ink=departments.get(departmentOf(p))[1]
+ show(p.name,`${badge(p)}<p>${esc(p.description)}</p><div class="row"><strong id="current-stage" aria-live="polite">${stageLabel(p)}</strong><button id="edit">Edit project</button></div>
+ <div id="upkeep" style="--department-ink:${ink}" ${p.lane===3?'':'hidden'}>${maintenanceToggle(p)}</div>
+ <div id="meter" style="--tone:${ink}">${progress(p)}</div>
  <div id="steps"></div>
  <form id="append"><input required aria-label="New milestone" placeholder="Add a milestone"><button class="primary">Add</button></form>
  <label for="notes">Notes</label>
@@ -473,10 +629,7 @@ function detail(p){
  if(finished)setStage(p,3)
  else if(reopen && p.lane===3)setStage(p,0)
  $('#upkeep').hidden=p.lane!==3
- $('#current-stage').textContent=lanes[p.lane][0]
- $('#meter').style.setProperty('--tone',lanes[p.lane][2])
- panel.querySelector('.celebration')?.remove()
- if(finished)celebrate()
+ $('#current-stage').innerHTML=stageLabel(p)
  save()
  const width=$('#meter .track div').style.width
  $('#meter').innerHTML=progress(p)
@@ -506,9 +659,11 @@ function detail(p){
  }
 }
 function backup(){
+ const pages=notebook.snapshot()
+ const data=pages.length?{version:2,projects,pages}:projects
  const a=document.createElement('a')
- a.href=URL.createObjectURL(new Blob([JSON.stringify(projects,null,2)],{type:'application/json'}))
- a.download='serac-roadmap.json';a.click()
+ a.href=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:'application/json'}))
+ a.download='AIryan Serac Project Matrix.json';a.click()
  setTimeout(()=>URL.revokeObjectURL(a.href),5000)
 }
 function restore(){
@@ -517,12 +672,19 @@ function restore(){
  input.onchange=async()=>{
  try{
  const data=JSON.parse(await input.files[0].text())
- const clean=data.map(p=>{
- if(typeof p.name!=='string'||typeof p.description!=='string'||!Number.isInteger(p.image)||!art[p.image]||!Number.isInteger(p.lane)||!lanes[p.lane])throw Error()
+ const legacy=Array.isArray(data)
+ if(!legacy && data.version!==2)throw Error()
+ const pages=legacy?null:notebook.validate(data.pages)
+ const clean=(legacy?data:data.projects).map(p=>{
+ if(typeof p.name!=='string'||typeof p.description!=='string'||!Number.isInteger(p.image)||!art[p.image])throw Error()
+ if(p.lane===FUTURE){
+ if(!validDay(p.added)||p.sample||p.steps.length)throw Error()
+ }else if(!Number.isInteger(p.lane)||!lanes[p.lane])throw Error()
  if(p.started && !validDay(p.started))throw Error()
  if(p.delivered && !validDelivery(p.delivered))throw Error()
  if(p.started && p.delivered && p.started.slice(0,p.delivered.length)>p.delivered)throw Error()
  if(p.notes!=null && typeof p.notes!=='string')throw Error()
+ if(p.manualIcon!=null && typeof p.manualIcon!=='boolean')throw Error()
  if(p.logo!=null && (typeof p.logo!=='string'||p.logo.length>120000||!/^data:image[/](webp|png);base64,[a-zA-Z0-9+/]+=*$/.test(p.logo)))throw Error()
  const steps=p.steps.map(({name,done})=>{
  if(typeof name!=='string'||typeof done!=='boolean')throw Error()
@@ -530,7 +692,27 @@ function restore(){
  })
  return {...p,department:departmentOf(p),id:id(),steps,sample:p.sample===true}
  })
- confirmAction('Restore backup?',`Replace your current roadmap with ${clean.length} projects from this file?`,()=>{projects=clean;departmentFilter.value='';query.value='';filter=0},'Restore')
+ const futureCount=clean.filter(p=>p.lane===FUTURE).length
+ const summary=`Board (${clean.length-futureCount}) and Future Projects (${futureCount})`
+ const message=pages?`Replace ${summary} and Mind Map (${pages.length} pages) with this backup?`:
+ `Replace ${summary} with this backup? Your Mind Map pages will stay as they are.`
+ confirmAction('Restore backup?',message,()=>{
+ // Check both saves before swapping the live workspace. Roll back on a quota error.
+ try{
+ const previous=localStorage.getItem(key)
+ localStorage.setItem(key,JSON.stringify(clean))
+ try{if(pages)notebook.replace(pages)}
+ catch(error){
+ if(previous===null)localStorage.removeItem(key)
+ else localStorage.setItem(key,previous)
+ throw error
+ }
+ }catch{notify('Could not save the backup. Your current workspace was kept.');return}
+ projects=clean
+ departmentFilter.value=query.value=futureDepartment.value=futureQuery.value=''
+ filter=0
+ render()
+ },'Restore')
  }catch{notify('Unable to read this roadmap backup.')}
  }
  input.click()

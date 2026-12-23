@@ -2,32 +2,96 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Project Matrix · Serac AI Lab</title>
-<link rel="icon" href="serac.svg">
+<link rel="icon" type="image/png" href="serac-icon.png">
+<link rel="stylesheet" href="node_modules/quill/dist/quill.core.css">
 <link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="notebook.css">
+<script defer src="node_modules/quill/dist/quill.js"></script>
 <script defer src="analytics.js"></script>
+<script defer src="notebook.js"></script>
 <script defer src="app.js"></script>
 </head>
 <body>
+<script src="startup.js"></script>
 <header><div class="wrap row title"><div class="row">
 <img src="serac.svg" alt="Serac" width="118">
 <span class="division">Serac AI Lab</span>
-</div><h1>Project Matrix</h1><button class="primary" id="create"><i data-icon="plus"></i>New project</button></div></header>
+</div><h1>Project Matrix</h1><button class="primary" id="create"><i data-icon="plus"></i><span>New project</span><span data-for="future" aria-hidden="true">New future project</span><span data-for="mind-map" aria-hidden="true">New page</span></button></div></header>
 <div class="workspace">
 <aside><nav id="views" aria-label="Workspace">
 <button data-view="board"><i data-icon="board"></i>Board</button>
+<button data-view="mind-map"><i data-icon="notebook"></i>Mind Map</button>
+<button data-view="future"><i data-icon="idea"></i>Future Projects</button>
 <button data-view="analytics"><i data-icon="bars"></i>Analytics</button>
 </nav></aside>
 <main>
 <div class="toolbar row">
+<h2 id="report-heading" hidden>Delivery overview</h2>
 <label class="search"><i data-icon="search"></i><input id="query" type="search" placeholder="Search projects" aria-label="Search projects"><kbd>/</kbd></label>
 <select id="department-filter" aria-label="Filter by department"></select>
+<select id="year" aria-label="Delivery year" hidden></select>
 <button id="filter"><i data-icon="filter"></i>Filter</button>
 <button id="list-toggle" aria-label="List view" aria-pressed="false" title="Toggle list view"><i data-icon="list"></i></button>
 </div>
 <section id="projects" aria-label="Projects"></section>
+<section id="mind-map" aria-labelledby="notebook-title" hidden>
+  <nav id="page-browser" aria-label="Notebook pages">
+    <h2 id="notebook-title">Mind Map <span id="page-count" class="count"></span></h2>
+    <label class="search"><i data-icon="search"></i><input id="page-search" type="search" placeholder="Search pages" aria-label="Search pages" aria-keyshortcuts="Control+F"></label>
+    <div id="page-list"></div>
+  </nav>
+  <div class="writing-area">
+    <div class="page-actions">
+      <button id="browse-pages" aria-controls="page-browser" aria-expanded="false"><i data-icon="notebook"></i>Pages</button>
+      <div id="formatting" aria-label="Text formatting" role="group">
+        <div>
+          <button class="ql-header" value="1" title="Heading 1" aria-label="Heading 1">H1</button>
+          <button class="ql-header" value="2" title="Heading 2" aria-label="Heading 2">H2</button>
+        </div>
+        <div>
+          <button class="ql-bold" title="Bold (Ctrl+B)" aria-label="Bold"><i data-icon="bold"></i></button>
+          <button class="ql-italic" title="Italic (Ctrl+I)" aria-label="Italic"><i data-icon="italic"></i></button>
+          <button class="ql-underline" title="Underline (Ctrl+U)" aria-label="Underline"><i data-icon="underline"></i></button>
+          <button class="ql-strike" title="Strikethrough" aria-label="Strikethrough"><i data-icon="strike"></i></button>
+        </div>
+        <div>
+          <button class="ql-list" value="bullet" title="Bulleted list" aria-label="Bulleted list"><i data-icon="list"></i></button>
+          <button class="ql-list" value="ordered" title="Numbered list" aria-label="Numbered list"><i data-icon="ordered"></i></button>
+          <button class="ql-list" value="check" title="Checklist" aria-label="Checklist"><i data-icon="checklist"></i></button>
+          <button class="ql-blockquote" title="Quote" aria-label="Quote"><i data-icon="quote"></i></button>
+        </div>
+      </div>
+      <div class="page-tools">
+        <button id="pin-page" aria-label="Pin page" title="Pin page"><i data-icon="pin"></i></button>
+        <button id="delete-page" aria-label="Delete page" title="Delete page"><i data-icon="trash"></i></button>
+      </div>
+    </div>
+    <div class="paper">
+      <input id="page-title" aria-label="Page title" placeholder="Untitled" maxlength="200" autocomplete="off">
+      <div id="page-body"></div>
+    </div>
+    <footer class="page-footer">
+      <span id="page-status" role="status"></span>
+      <span id="word-count"></span>
+    </footer>
+  </div>
+</section>
 <section id="analytics" aria-label="Delivery analytics" hidden></section>
+<section id="future" aria-labelledby="future-title" hidden>
+  <div class="future-toolbar row">
+    <h2 id="future-title">Future Projects <span id="future-count" class="count"></span></h2>
+    <label class="search"><i data-icon="search"></i><input id="future-query" type="search" placeholder="Search future projects" aria-label="Search future projects"><kbd>/</kbd></label>
+    <select id="future-department" aria-label="Filter future projects by department"></select>
+  </div>
+  <div class="future-sheet">
+    <div class="future-columns" aria-hidden="true"><span>Project</span><span>Department</span><span>Added</span></div>
+    <ul id="future-list"></ul>
+    <div id="future-empty" hidden></div>
+  </div>
+</section>
 </main>
 </div>
 <div id="menu" hidden></div>

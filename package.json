@@ -1,13 +1,71 @@
 {
-  "name": "serac-roadmap",
-  "productName": "Serac Roadmap",
-  "version": "1.0.0",
+  "name": "airyan-serac-project-matrix",
+  "productName": "AIryan Serac Project Matrix",
+  "description": "AIryan Serac Project Matrix for tracking projects, milestones and deliveries",
+  "author": "Serac AI Lab",
+  "version": "1.4.2",
   "private": true,
   "main": "desktop.cjs",
   "scripts": {
-    "start": "electron ."
+    "start": "node node_modules/electron/cli.js .",
+    "test": "node --test tests/desktop.cjs",
+    "dist:win": "node node_modules/electron-builder/cli.js --win --x64 --publish never"
+  },
+  "build": {
+    "appId": "Serac.AI.Roadmap",
+    "publish": null,
+    "electronFuses": {
+      "runAsNode": false
+    },
+    "files": [
+      "desktop.cjs",
+      "index.html",
+      "startup.js",
+      "licenses/isokit.txt",
+      "app.js",
+      "analytics.js",
+      "notebook.js",
+      "notebook.css",
+      "style.css",
+      "icons/ai.svg",
+      "icons/quick-win.svg",
+      "icons/finance.svg",
+      "icons/engineering.svg",
+      "icons/project-management.svg",
+      "icons/it.svg",
+      "icons/other.svg",
+      "serac.svg",
+      "serac-icon.png"
+    ],
+    "extraFiles": [
+      {
+        "from": "README.md",
+        "to": "README.txt"
+      }
+    ],
+    "win": {
+      "icon": "serac-icon.png",
+      "target": [
+        "nsis",
+        "zip"
+      ],
+      "artifactName": "AIryan-Serac-Project-Matrix-Windows-x64.${ext}"
+    },
+    "nsis": {
+      "artifactName": "AIryan-Serac-Project-Matrix-Setup-${version}-x64.${ext}",
+      "uninstallDisplayName": "${productName}",
+      "oneClick": true,
+      "perMachine": false,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true
+    }
   },
   "devDependencies": {
-    "electron": "45.8.2"
+    "electron": "45.8.2",
+    "electron-builder": "26.15.3",
+    "playwright-core": "1.65.2"
+  },
+  "dependencies": {
+    "quill": "2.0.3"
   }
 }
